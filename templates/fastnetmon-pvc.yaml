@@ -1,0 +1,17 @@
+
+{{- range $name, $size := .Values.fastnetmon.persistence }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $.Release.Name }}-fastnetmon-{{ $name }}
+  labels:
+    app.kubernetes.io/name: fastnetmon
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ $size }}
+{{- end }}

@@ -1,0 +1,44 @@
+# FastNetMon Advanced
+fastnetmon:
+  enabled: true
+  replicas: 1
+
+  image:
+    repository: fastnetmon/fastnetmon-advanced
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  environment:
+    FNM_ARGS: "--log_to_console"
+    FNM_NOT_UPLOAD_ASN_MAPPING: "true"
+
+  ports:
+    sflow: 6343
+    netflow: 2055
+
+  persistence:
+    lib: 1Gi
+    cache: 1Gi
+    logs: 1Gi
+  proxy:
+    existingSecret: ""
+    noProxy: "localhost,127.0.0.1,.svc,.cluster.local"
+
+# MongoDB
+mongodb:
+  enabled: true
+
+  image:
+    repository: mongo
+    tag: "8.3"
+    pullPolicy: IfNotPresent
+
+  username: administrator
+
+  auth:
+    existingSecret: ""
+    passwordKey: mongo_password
+
+  persistence:
+    size: 10Gi
+    storageClass: ""

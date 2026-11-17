@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-fastnetmon-entrypoint
+data:
+  custom-entry.sh: |
+{{ .Files.Get "files/custom-entry.sh" | indent 4 }}

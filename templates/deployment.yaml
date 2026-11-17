@@ -1,0 +1,101 @@
+{{- $proxySecret := default (printf "%s-proxy" .Release.Name) .Values.fastnetmon.proxy.existingSecret }}
+{{- $noProxy := printf "%s,%s-mongodb" .Values.fastnetmon.proxy.noProxy .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-fastnetmon
+spec:
+  replicas: {{ .Values.fastnetmon.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-fastnetmon
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-fastnetmon
+    spec:
+      containers:
+        - name: fastnetmon
+          image: "{{ .Values.fastnetmon.image.repository }}:{{ .Values.fastnetmon.image.tag }}"
+          imagePullPolicy: {{ .Values.fastnetmon.image.pullPolicy }}
+
+          ports:
+            - name: sflow
+              containerPort: {{ .Values.fastnetmon.ports.sflow }}
+              protocol: UDP
+
+            - name: netflow
+              containerPort: {{ .Values.fastnetmon.ports.netflow }}
+              protocol: UDP
+          env:
+            - name: MONGO_HOST
+              value: {{ .Release.Name }}-mongodb
+            - name: MONGO_USERNAME
+              value: {{ .Values.mongodb.username | quote }}
+
+            {{- range $key, $value := .Values.fastnetmon.environment }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+
+            {{- range $name := list "HTTP_PROXY" "HTTPS_PROXY" "http_proxy" "https_proxy" }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $proxySecret | quote }}
+                  key: {{ $name }}
+                  optional: true
+            {{- end }}
+
+            - name: NO_PROXY
+              value: {{ $noProxy | quote }}
+            - name: no_proxy
+              value: {{ $noProxy | quote }}
+
+          command:
+          - /bin/bash
+          - /custom-entry.sh
+
+          volumeMounts:
+            - name: fastnetmon-lib
+              mountPath: /var/lib/fastnetmon
+            - name: fastnetmon-cache
+              mountPath: /var/cache/fastnetmon
+            - name: fastnetmon-logs
+              mountPath: /var/log/fastnetmon
+            - name: fastnetmon-conf
+              mountPath: /etc/fastnetmon
+            - name: entrypoint
+              mountPath: /custom-entry.sh
+              subPath: custom-entry.sh
+              readOnly: true
+            - name: mongo-password
+              mountPath: /etc/fastnetmon/keychain
+              readOnly: true
+      volumes:
+        - name: fastnetmon-lib
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-lib
+
+        - name: fastnetmon-cache
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-cache
+
+        - name: fastnetmon-logs
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-logs
+
+        - name: fastnetmon-conf
+          emptyDir: {}
+        
+        - name: entrypoint
+          configMap:
+            name: {{ .Release.Name }}-fastnetmon-entrypoint
+        - name: mongo-password
+          secret:
+            secretName:  {{ default (printf "%s-mongodb-auth" .Release.Name) .Values.mongodb.auth.existingSecret | quote }}
+            items:
+              - key: {{ .Values.mongodb.auth.passwordKey }}
+                path: .mongo_fastnetmon_password
