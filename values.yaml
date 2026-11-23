@@ -31,7 +31,7 @@ gobgp:
 fastnetmon_web_api:
   enabled: false
 
-# MongoDB
+# MongoDB - configuration storage
 mongodb:
   enabled: true
 
@@ -49,3 +49,24 @@ mongodb:
   persistence:
     storageClass: ""
     size: 10Gi
+
+# ClickHouse - metrics storage
+clickhouse:
+  enabled: true
+
+  image:
+    repository: clickhouse
+    tag: "26.3"
+    pullPolicy: IfNotPresent
+
+  username: fastnetmon
+
+  auth:
+    existingSecret: ""
+    passwordKey: clickhouse_password
+
+  persistence:
+    storageClass: ""
+    volumes:
+      data: 10Gi
+      logs: 1Gi

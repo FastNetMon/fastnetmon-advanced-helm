@@ -1,0 +1,118 @@
+{{- if .Values.clickhouse.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-clickhouse
+  labels:
+    app.kubernetes.io/name: clickhouse
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  serviceName: {{ .Release.Name }}-clickhouse
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clickhouse
+      app.kubernetes.io/instance: {{ .Release.Name }}
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clickhouse
+        app.kubernetes.io/instance: {{ .Release.Name }}
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: clickhouse
+          image: "{{ .Values.clickhouse.image.repository }}:{{ .Values.clickhouse.image.tag }}"
+          imagePullPolicy: {{ .Values.clickhouse.image.pullPolicy }}
+
+          command:
+            - /bin/bash
+            - /custom-entrypoint.sh
+
+          env:
+            - name: CLICKHOUSE_USER
+              value: {{ .Values.clickhouse.username | quote }}
+
+            - name: CLICKHOUSE_PASSWORD_FILE
+              value: /etc/clickhouse-secrets/clickhouse_password
+
+          ports:
+            - name: native
+              containerPort: 9000
+              protocol: TCP
+
+            - name: http
+              containerPort: 8123
+              protocol: TCP
+
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+
+            - name: logs
+              mountPath: /var/log/clickhouse-server
+
+            - name: clickhouse-password
+              mountPath: /etc/clickhouse-secrets
+              readOnly: true
+
+            - name: entrypoint
+              mountPath: /custom-entrypoint.sh
+              subPath: custom-entrypoint.sh
+              readOnly: true
+
+            - name: config
+              mountPath: /etc/clickhouse-server/conf.d
+              readOnly: true
+
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+
+      volumes:
+        - name: clickhouse-password
+          secret:
+            secretName: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
+            items:
+              - key: {{ .Values.clickhouse.auth.passwordKey }}
+                path: clickhouse_password
+
+        - name: entrypoint
+          configMap:
+            name: {{ .Release.Name }}-clickhouse-entrypoint
+
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-clickhouse-config
+
+  volumeClaimTemplates:
+    {{- range $name, $size := .Values.clickhouse.persistence.volumes }}
+    - metadata:
+        name: {{ $name }}
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with $.Values.clickhouse.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $size }}
+    {{- end }}
+{{- end }}

@@ -4,4 +4,4 @@ metadata:
   name: {{ .Release.Name }}-fastnetmon-entrypoint
 data:
   custom-entry.sh: |
-{{ .Files.Get "files/custom-entry.sh" | indent 4 }}
+{{ .Files.Get "files/fastnetmon/custom-entry.sh" | indent 4 }}

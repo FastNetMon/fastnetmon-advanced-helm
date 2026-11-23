@@ -1,5 +1,9 @@
 {{- $proxySecret := default (printf "%s-proxy" .Release.Name) .Values.fastnetmon.proxy.existingSecret }}
 {{- $noProxy := printf "%s,%s-mongodb" .Values.fastnetmon.proxy.noProxy .Release.Name }}
+{{- if .Values.clickhouse.enabled }}
+{{- $noProxy = printf "%s,%s-clickhouse" $noProxy .Release.Name }}
+{{- end }}
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -54,6 +58,18 @@ spec:
             - name: no_proxy
               value: {{ $noProxy | quote }}
 
+            {{- if .Values.clickhouse.enabled }}
+            - name: CLICKHOUSE_HOST
+              value: {{ printf "%s-clickhouse" .Release.Name | quote }}
+
+            - name: CLICKHOUSE_USER
+              value: {{ .Values.clickhouse.username | quote }}
+
+            - name: CLICKHOUSE_PASSWORD_FILE
+              value: /etc/fastnetmon/keychain/.clickhouse_password
+            {{- end }}
+
+
           command:
           - /bin/bash
           - /custom-entry.sh
@@ -71,7 +87,7 @@ spec:
               mountPath: /custom-entry.sh
               subPath: custom-entry.sh
               readOnly: true
-            - name: mongo-password
+            - name: fastnetmon-keychain
               mountPath: /etc/fastnetmon/keychain
               readOnly: true
       volumes:
@@ -93,9 +109,20 @@ spec:
         - name: entrypoint
           configMap:
             name: {{ .Release.Name }}-fastnetmon-entrypoint
-        - name: mongo-password
-          secret:
-            secretName:  {{ default (printf "%s-mongodb-auth" .Release.Name) .Values.mongodb.auth.existingSecret | quote }}
-            items:
-              - key: {{ .Values.mongodb.auth.passwordKey }}
-                path: .mongo_fastnetmon_password
+
+        - name: fastnetmon-keychain
+          projected:
+            sources:
+              - secret:
+                  name: {{ .Values.mongodb.auth.existingSecret | default (printf "%s-mongodb-auth" .Release.Name) | quote }}
+                  items:
+                    - key: {{ .Values.mongodb.auth.passwordKey }}
+                      path: .mongo_fastnetmon_password
+
+              {{- if .Values.clickhouse.enabled }}
+              - secret:
+                  name: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
+                  items:
+                    - key: {{ .Values.clickhouse.auth.passwordKey }}
+                      path: .clickhouse_password
+              {{- end }}

@@ -1,0 +1,21 @@
+
+{{- if .Values.clickhouse.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-clickhouse-entrypoint
+data:
+  custom-entrypoint.sh: |
+{{ .Files.Get "files/clickhouse/custom-entrypoint.sh" | indent 4 }}
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-clickhouse-config
+data:
+  {{- range $path, $_ := .Files.Glob "files/clickhouse/conf.d/*" }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+  {{- end }}
+{{- end }}
