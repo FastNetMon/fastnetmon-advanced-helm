@@ -22,17 +22,18 @@ spec:
     spec:
       containers:
         - name: fastnetmon
-          image: "{{ .Values.global.image.repository }}:{{ .Chart.AppVersion }}"
+          image: {{ include "fastnetmon.image" . | quote }}
           imagePullPolicy: {{ .Values.global.image.pullPolicy }}
 
           ports:
-            - name: sflow
-              containerPort: {{ .Values.fastnetmon.ports.sflow }}
+            {{- range $name, $config := .Values.fastnetmon.ports }}
+            {{- if $config.enabled }}
+            - name: {{ $name }}
+              containerPort: {{ $config.port }}
               protocol: UDP
+            {{- end }}
+            {{- end }}
 
-            - name: netflow
-              containerPort: {{ .Values.fastnetmon.ports.netflow }}
-              protocol: UDP
           env:
             - name: MONGO_HOST
               value: {{ .Release.Name }}-mongodb
@@ -67,6 +68,14 @@ spec:
 
             - name: CLICKHOUSE_PASSWORD_FILE
               value: /etc/fastnetmon/keychain/.clickhouse_password
+            {{- end }}
+
+            {{- if .Values.trafficdb.enabled }}
+            - name: TRAFFICDB_ENABLED
+              value: "true"
+
+            - name: TRAFFICDB_HOST
+              value: {{ printf "%s-trafficdb" .Release.Name | quote }}
             {{- end }}
 
 

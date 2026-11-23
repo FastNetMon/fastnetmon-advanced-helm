@@ -1,0 +1,3 @@
+{{- if and .Values.trafficdb.enabled (not .Values.clickhouse.enabled) }}
+{{- fail "trafficdb.enabled=true requires clickhouse.enabled=true" }}
+{{- end }}

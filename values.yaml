@@ -12,9 +12,18 @@ fastnetmon:
     FNM_ARGS: "--log_to_console"
     FNM_NOT_UPLOAD_ASN_MAPPING: "true"
 
+  service:
+    type: NodePort
+
   ports:
-    sflow: 6343
-    netflow: 2055
+    sflow:
+      enabled: true
+      port: 6343
+      nodePort: 30343
+    netflow:
+      enabled: false
+      port: 2055
+      nodePort: 30055
 
   persistence:
     storageClass: ""
@@ -70,3 +79,8 @@ clickhouse:
     volumes:
       data: 10Gi
       logs: 1Gi
+
+# Traffic Persistence
+# https://fastnetmon.com/docs-fnm-advanced/fastnetmon-advanced-traffic-persistency/
+trafficdb:
+  enabled: true

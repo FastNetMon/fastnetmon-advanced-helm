@@ -1,0 +1,10 @@
+{{- if .Values.trafficdb.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-trafficdb-entrypoint
+data:
+  custom-entry.sh: |
+{{ .Files.Get "files/trafficdb/custom-entry.sh" | indent 4 }}
+{{- end }}
+

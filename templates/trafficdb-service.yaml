@@ -1,0 +1,19 @@
+{{- if .Values.trafficdb.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-trafficdb
+  labels:
+    app.kubernetes.io/name: trafficdb
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: trafficdb
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: trafficdb
+      port: 8100
+      targetPort: trafficdb
+      protocol: UDP
+{{- end }}

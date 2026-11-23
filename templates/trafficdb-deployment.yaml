@@ -1,0 +1,81 @@
+
+
+{{- if .Values.trafficdb.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-trafficdb
+  labels:
+    app.kubernetes.io/name: trafficdb
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trafficdb
+      app.kubernetes.io/instance: {{ .Release.Name }}
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trafficdb
+        app.kubernetes.io/instance: {{ .Release.Name }}
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: trafficdb
+          image: {{ include "fastnetmon.image" . | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+
+          command:
+            - /bin/bash
+            - /custom-entry.sh
+
+          env:
+            - name: CLICKHOUSE_HOST
+              value: {{ printf "%s-clickhouse" .Release.Name | quote }}
+
+            - name: CLICKHOUSE_USER
+              value: {{ .Values.clickhouse.username | quote }}
+
+            - name: CLICKHOUSE_PASSWORD_FILE
+              value: /etc/trafficdb-secrets/clickhouse_password
+
+          ports:
+            - name: trafficdb
+              containerPort: 8100
+              protocol: UDP
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/fastnetmon
+
+            - name: entrypoint
+              mountPath: /custom-entry.sh
+              subPath: custom-entry.sh
+              readOnly: true
+
+            - name: clickhouse-password
+              mountPath: /etc/trafficdb-secrets
+              readOnly: true
+
+      volumes:
+        - name: config
+          emptyDir: {}
+
+        - name: entrypoint
+          configMap:
+            name: {{ .Release.Name }}-trafficdb-entrypoint
+
+        - name: clickhouse-password
+          secret:
+            secretName: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
+            items:
+              - key: {{ .Values.clickhouse.auth.passwordKey }}
+                path: clickhouse_password
+{{- end }}
