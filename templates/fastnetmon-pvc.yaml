@@ -1,5 +1,5 @@
 
-{{- range $name, $size := .Values.fastnetmon.persistence }}
+{{- range $name, $size := .Values.fastnetmon.persistence.volumes }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -11,6 +11,9 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
+  {{- with $.Values.fastnetmon.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ $size }}

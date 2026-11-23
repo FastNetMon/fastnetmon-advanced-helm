@@ -1,12 +1,12 @@
+global:
+  image:
+    repository: fastnetmon/fastnetmon-advanced
+    pullPolicy: IfNotPresent
+
 # FastNetMon Advanced
 fastnetmon:
   enabled: true
   replicas: 1
-
-  image:
-    repository: fastnetmon/fastnetmon-advanced
-    tag: latest
-    pullPolicy: IfNotPresent
 
   environment:
     FNM_ARGS: "--log_to_console"
@@ -17,12 +17,19 @@ fastnetmon:
     netflow: 2055
 
   persistence:
-    lib: 1Gi
-    cache: 1Gi
-    logs: 1Gi
+    storageClass: ""
+    volumes:
+      lib: 1Gi
+      cache: 1Gi
+      logs: 1Gi
   proxy:
     existingSecret: ""
     noProxy: "localhost,127.0.0.1,.svc,.cluster.local"
+gobgp:
+  enabled: false
+
+fastnetmon_web_api:
+  enabled: false
 
 # MongoDB
 mongodb:
@@ -40,5 +47,5 @@ mongodb:
     passwordKey: mongo_password
 
   persistence:
-    size: 10Gi
     storageClass: ""
+    size: 10Gi

@@ -18,8 +18,8 @@ spec:
     spec:
       containers:
         - name: fastnetmon
-          image: "{{ .Values.fastnetmon.image.repository }}:{{ .Values.fastnetmon.image.tag }}"
-          imagePullPolicy: {{ .Values.fastnetmon.image.pullPolicy }}
+          image: "{{ .Values.global.image.repository }}:{{ .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
 
           ports:
             - name: sflow
