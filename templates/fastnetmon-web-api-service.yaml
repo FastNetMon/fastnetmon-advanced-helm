@@ -1,0 +1,23 @@
+
+{{- if .Values.fastnetmon_web_api.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-fastnetmon-web-api
+  labels:
+    app.kubernetes.io/name: fastnetmon-web-api
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  type: {{ .Values.fastnetmon_web_api.service.type }}
+  selector:
+    app.kubernetes.io/name: fastnetmon-web-api
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 10007
+      targetPort: 10007
+      protocol: TCP
+      {{- if eq .Values.fastnetmon_web_api.service.type "NodePort" }}
+      nodePort: {{ .Values.fastnetmon_web_api.service.nodePort }}
+      {{- end }}
+{{- end }}

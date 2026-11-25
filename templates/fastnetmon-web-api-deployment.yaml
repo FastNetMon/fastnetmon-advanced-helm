@@ -1,0 +1,81 @@
+
+{{- if .Values.fastnetmon_web_api.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-fastnetmon-web-api
+  labels:
+    app.kubernetes.io/name: fastnetmon-web-api
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fastnetmon-web-api
+      app.kubernetes.io/instance: {{ .Release.Name }}
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fastnetmon-web-api
+        app.kubernetes.io/instance: {{ .Release.Name }}
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: fastnetmon-web-api
+          image: {{ include "fastnetmon.image" . | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+
+          command:
+            - /opt/fastnetmon/app/bin/fcli
+
+          env:
+            - name: HTTP_API_MODE
+              value: "on"
+
+            - name: FASTNETMON_API_HOST
+              value: {{ printf "%s-fastnetmon-api" .Release.Name | quote }}
+
+            - name: MONGO_HOST
+              value: {{ printf "%s-mongodb" .Release.Name | quote }}
+
+            - name: MONGO_USERNAME
+              value: {{ .Values.mongodb.username | quote }}
+
+          ports:
+            - name: http
+              containerPort: 10007
+              protocol: TCP
+
+          volumeMounts:
+            - name: fastnetmon-conf
+              mountPath: /etc/fastnetmon
+
+            - name: mongo-password
+              mountPath: /etc/fastnetmon/keychain
+              readOnly: true
+
+            - name: logs
+              mountPath: /var/log/fastnetmon
+
+      volumes:
+        - name: fastnetmon-conf
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-conf
+            readOnly: true
+
+        - name: mongo-password
+          secret:
+            secretName: {{ .Values.mongodb.auth.existingSecret | default (printf "%s-mongodb-auth" .Release.Name) | quote }}
+            items:
+              - key: {{ .Values.mongodb.auth.passwordKey }}
+                path: .mongo_fastnetmon_password
+
+        - name: logs
+          emptyDir: {}
+{{- end }}

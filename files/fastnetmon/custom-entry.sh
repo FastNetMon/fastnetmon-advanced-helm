@@ -91,6 +91,7 @@ if [[ -f $WEB_API_PASSWORD_FILE ]]; then
     export WEB_API_PASSWORD="$(< ${WEB_API_PASSWORD_FILE})"
     HTTP_API_MODE=off OFFLINE_MODE=on /usr/bin/fcli set main web_api_host 0.0.0.0
     HTTP_API_MODE=off OFFLINE_MODE=on /usr/bin/fcli set main web_api_port 10007
+    HTTP_API_MODE=off OFFLINE_MODE=on /usr/bin/fcli set main api_host 0.0.0.0
     if  [[ "${WEB_API_V2:-false}" == "true" ]]; then
         echo "Enable web api user"
         HTTP_API_MODE=off OFFLINE_MODE=on /usr/bin/fcli set user ${WEB_API_USER:-admin}

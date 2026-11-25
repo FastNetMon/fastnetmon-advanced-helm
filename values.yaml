@@ -31,6 +31,10 @@ fastnetmon:
       lib: 1Gi
       cache: 1Gi
       logs: 1Gi
+    config:
+      size: 128Mi
+      # Looks like should be ReadWriteMany for prodaction
+      accessMode: ReadWriteOnce
   proxy:
     existingSecret: ""
     noProxy: "localhost,127.0.0.1,.svc,.cluster.local"
@@ -38,7 +42,16 @@ gobgp:
   enabled: false
 
 fastnetmon_web_api:
-  enabled: false
+  enabled: true
+  v2: true
+  username: admin
+  auth:
+    existingSecret: ""
+    passwordKey: web_api_admin_password
+  service:
+    type: NodePort
+    port: 10007
+    nodePort: 30007
 
 # MongoDB - configuration storage
 mongodb:

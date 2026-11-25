@@ -20,3 +20,23 @@ spec:
       {{- end }}
     {{- end }}
     {{- end }}
+
+{{- if .Values.fastnetmon_web_api.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-fastnetmon-api
+  labels:
+    app.kubernetes.io/name: fastnetmon-api
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ .Release.Name }}-fastnetmon
+  ports:
+    - name: grpc
+      port: 50052
+      targetPort: 50052
+      protocol: TCP
+{{- end }}

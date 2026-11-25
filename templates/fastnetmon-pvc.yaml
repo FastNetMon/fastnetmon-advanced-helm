@@ -18,3 +18,23 @@ spec:
     requests:
       storage: {{ $size }}
 {{- end }}
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-fastnetmon-conf
+  labels:
+    app.kubernetes.io/name: fastnetmon
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  #annotations:
+  #  helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - {{ .Values.fastnetmon.persistence.config.accessMode }}
+  {{- with .Values.fastnetmon.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.fastnetmon.persistence.config.size }}

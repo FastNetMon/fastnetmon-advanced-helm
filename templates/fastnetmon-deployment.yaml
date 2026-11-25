@@ -78,6 +78,17 @@ spec:
               value: {{ printf "%s-trafficdb" .Release.Name | quote }}
             {{- end }}
 
+            {{- if .Values.fastnetmon_web_api.enabled }}
+            - name: WEB_API_ENABLED
+              value: "true"
+            - name: WEB_API_V2
+              value: {{ .Values.fastnetmon_web_api.v2 | quote }}
+            - name: WEB_API_USER
+              value: {{ .Values.fastnetmon_web_api.username | quote }}
+            - name: WEB_API_PASSWORD_FILE
+              value: /etc/fastnetmon/keychain/.web_api_admin_password
+            {{- end }}
+
 
           command:
           - /bin/bash
@@ -113,7 +124,8 @@ spec:
             claimName: {{ .Release.Name }}-fastnetmon-logs
 
         - name: fastnetmon-conf
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-conf
         
         - name: entrypoint
           configMap:
@@ -134,4 +146,11 @@ spec:
                   items:
                     - key: {{ .Values.clickhouse.auth.passwordKey }}
                       path: .clickhouse_password
+              {{- end }}
+              {{- if .Values.fastnetmon_web_api.enabled }}
+              - secret:
+                  name: {{ .Values.fastnetmon_web_api.auth.existingSecret | default (printf "%s-web-api-auth" .Release.Name) | quote }}
+                  items:
+                    - key: {{ .Values.fastnetmon_web_api.auth.passwordKey }}
+                      path: .web_api_admin_password
               {{- end }}
