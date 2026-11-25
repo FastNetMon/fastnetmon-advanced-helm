@@ -1,0 +1,125 @@
+{{- if .Values.grafana.enabled }}
+{{- $grafanaSecret := default (printf "%s-grafana-auth" .Release.Name) .Values.grafana.auth.existingSecret }}
+{{- $clickhouseSecret := default (printf "%s-clickhouse-grafana-auth" .Release.Name) .Values.clickhouse.auth.grafanaExistingSecret }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-grafana
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-grafana
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-grafana
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: grafana
+          image: {{ .Values.grafana.image | quote }}
+          imagePullPolicy: IfNotPresent
+
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export CLICKHOUSE_GRAFANA_PASSWORD="$(cat /etc/grafana-secrets/clickhouse_grafana_password)"
+
+              target=/var/lib/grafana/fastnetmon_dashboards
+              if [ ! -f "$target/.fastnetmon-seeded" ]; then
+                mkdir -p "$target"
+                cp -RL /srv/fastnetmon_dashboards/clickhouse_metrics/ "$target/"
+                cp -RL /srv/fastnetmon_dashboards/clickhouse_traffic/ "$target/"
+                touch "$target/.fastnetmon-seeded"
+              fi
+
+              exec /run.sh
+
+          env:
+            - name: GF_PLUGINS_PREINSTALL
+              value: "grafana-piechart-panel,grafana-clickhouse-datasource"
+
+            - name: GF_SECURITY_ADMIN_PASSWORD__FILE
+              value: /etc/grafana-secrets/grafana_admin_password
+
+            - name: GF_LOG_MODE
+              value: console
+
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/grafana
+
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/datasources/fastnetmon-clickhouse.yaml
+              subPath: clickhouse.yaml
+              readOnly: true
+
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/fastnetmon.yaml
+              subPath: dashboards.yaml
+              readOnly: true
+
+            - name: dashboard-seeds
+              mountPath: /srv/fastnetmon_dashboards
+
+            - name: secrets
+              mountPath: /etc/grafana-secrets
+              readOnly: true
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-grafana-data
+
+        - name: provisioning
+          configMap:
+            name: {{ .Release.Name }}-grafana-provisioning
+
+        - name: dashboard-seeds
+          projected:
+            sources:
+              - configMap:
+                  name: {{ .Release.Name }}-grafana-clickhouse-metrics
+                  items:
+                      {{- range $path, $_ := .Files.Glob "files/grafana/fastnetmon_dashboards/clickhouse_metrics/*.json" }}
+                      - key: {{ base $path | quote }}
+                        path: {{ printf "clickhouse_metrics/%s" (base $path) | quote }}
+                      {{- end }}
+              - configMap:
+                  name: {{ .Release.Name }}-grafana-clickhouse-traffic
+                  items:
+                      {{- range $path, $_ := .Files.Glob "files/grafana/fastnetmon_dashboards/clickhouse_traffic/*.json" }}
+                      - key: {{ base $path | quote }}
+                        path: {{ printf "clickhouse_traffic/%s" (base $path) | quote }}
+                      {{- end }}
+        - name: secrets
+          projected:
+            sources:
+              - secret:
+                  name: {{ $grafanaSecret }}
+                  items:
+                    - key: {{ .Values.grafana.auth.passwordKey }}
+                      path: grafana_admin_password
+              - secret:
+                  name: {{ $clickhouseSecret }}
+                  items:
+                    - key: {{ .Values.clickhouse.auth.grafanaPasswordKey }}
+                      path: clickhouse_grafana_password
+{{- end }}

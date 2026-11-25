@@ -39,6 +39,10 @@ spec:
 
             - name: CLICKHOUSE_PASSWORD_FILE
               value: /etc/clickhouse-secrets/clickhouse_password
+            {{- if .Values.grafana.enabled }}
+            - name: GRAFANA_PASSWORD_FILE
+              value: /etc/clickhouse-secrets/clickhouse_grafana_password
+            {{- end }}
 
           ports:
             - name: native
@@ -87,11 +91,21 @@ spec:
 
       volumes:
         - name: clickhouse-password
-          secret:
-            secretName: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
-            items:
-              - key: {{ .Values.clickhouse.auth.passwordKey }}
-                path: clickhouse_password
+          projected:
+            sources:
+              - secret:
+                  name: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
+                  items:
+                    - key: {{ .Values.clickhouse.auth.passwordKey }}
+                      path: clickhouse_password
+
+              {{- if .Values.grafana.enabled }}
+              - secret:
+                  name: {{ .Values.clickhouse.auth.grafanaExistingSecret | default (printf "%s-clickhouse-grafana-auth" .Release.Name) | quote }}
+                  items:
+                    - key: {{ .Values.clickhouse.auth.grafanaPasswordKey }}
+                      path: clickhouse_grafana_password
+              {{- end }}
 
         - name: entrypoint
           configMap:

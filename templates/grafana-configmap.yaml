@@ -1,0 +1,49 @@
+{{- if .Values.grafana.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-grafana-provisioning
+data:
+  clickhouse.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Clickhouse official
+        uid: fnm-clickhouse-datasource-uid
+        type: grafana-clickhouse-datasource
+        access: proxy
+        isDefault: true
+        jsonData:
+          defaultDatabase: fastnetmon
+          server: {{ .Release.Name }}-clickhouse
+          port: 9000
+          username: grafana
+          protocol: native
+          tlsSkipVerify: false
+        secureJsonData:
+          password: $CLICKHOUSE_GRAFANA_PASSWORD
+
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: dashboards
+        type: file
+        updateIntervalSeconds: 30
+        editable: true
+        allowUiUpdates: true
+        options:
+          path: /var/lib/grafana/fastnetmon_dashboards
+          foldersFromFilesStructure: true
+
+{{- range $folder := list "clickhouse_metrics" "clickhouse_traffic" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Release.Name }}-grafana-{{ $folder | replace "_" "-" }}
+data:
+{{- range $path, $_ := $.Files.Glob (printf "files/grafana/fastnetmon_dashboards/%s/*.json" $folder) }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

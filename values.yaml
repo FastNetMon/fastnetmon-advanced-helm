@@ -90,6 +90,9 @@ clickhouse:
     existingSecret: ""
     passwordKey: clickhouse_password
 
+    grafanaExistingSecret: ""
+    grafanaPasswordKey: clickhouse_grafana_password
+
   persistence:
     storageClass: ""
     volumes:
@@ -100,3 +103,19 @@ clickhouse:
 # https://fastnetmon.com/docs-fnm-advanced/fastnetmon-advanced-traffic-persistency/
 trafficdb:
   enabled: true
+
+grafana:
+  enabled: true
+  image: grafana/grafana:13.0
+
+  service:
+    type: NodePort
+    nodePort: 30030
+
+  auth:
+    existingSecret: ""
+    passwordKey: grafana_admin_password
+
+  persistence:
+    size: 5Gi
+    storageClass: ""
