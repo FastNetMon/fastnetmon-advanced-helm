@@ -1,0 +1,89 @@
+{{- if .Values.gobgp.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-gobgp
+  labels:
+    app.kubernetes.io/name: gobgp
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gobgp
+      app.kubernetes.io/instance: {{ .Release.Name }}
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gobgp
+        app.kubernetes.io/instance: {{ .Release.Name }}
+
+    spec:
+      automountServiceAccountToken: false
+
+      initContainers:
+        - name: wait-fastnetmon-config
+          image: {{ include "fastnetmon.image" . | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until test -s /etc/fastnetmon/gobgpd.conf; do
+                echo "Waiting for gobgpd.conf..."
+                sleep 2
+              done
+
+          volumeMounts:
+            - name: fastnetmon-conf
+              mountPath: /etc/fastnetmon
+              readOnly: true
+
+      containers:
+        - name: gobgp
+          image: {{ include "fastnetmon.image" . | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+
+          command:
+            - /usr/sbin/gobgpd
+
+          args:
+            - -f
+            - /etc/fastnetmon/gobgpd.conf
+            - --api-hosts=0.0.0.0:50051
+            - --log-plain
+
+          ports:
+            - name: bgp
+              containerPort: 179
+              protocol: TCP
+              {{- with .Values.gobgp.bgp.hostPort }}
+              hostPort: {{ . }}
+              {{- end }}
+
+            - name: grpc
+              containerPort: 50051
+              protocol: TCP
+
+          volumeMounts:
+            - name: fastnetmon-conf
+              mountPath: /etc/fastnetmon
+              readOnly: true
+
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+      volumes:
+        - name: fastnetmon-conf
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-fastnetmon-conf
+            readOnly: true
+{{- end }}

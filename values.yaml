@@ -38,8 +38,11 @@ fastnetmon:
   proxy:
     existingSecret: ""
     noProxy: "localhost,127.0.0.1,.svc,.cluster.local"
+
 gobgp:
-  enabled: false
+  enabled: true
+  bgp:
+    hostPort: 179
 
 fastnetmon_web_api:
   enabled: true

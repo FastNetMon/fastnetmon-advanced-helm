@@ -3,6 +3,9 @@
 {{- if .Values.clickhouse.enabled }}
 {{- $noProxy = printf "%s,%s-clickhouse" $noProxy .Release.Name }}
 {{- end }}
+{{- if .Values.gobgp.enabled }}
+{{- $noProxy = printf "%s,%s-gobgp" $noProxy .Release.Name }}
+{{- end }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -88,7 +91,10 @@ spec:
             - name: WEB_API_PASSWORD_FILE
               value: /etc/fastnetmon/keychain/.web_api_admin_password
             {{- end }}
-
+            {{- if .Values.gobgp.enabled }}
+            - name: FNM_GOBGP_HOST
+              value: {{ printf "%s-gobgp" .Release.Name | quote }}
+            {{- end }}
 
           command:
           - /bin/bash
