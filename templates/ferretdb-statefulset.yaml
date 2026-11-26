@@ -1,0 +1,60 @@
+{{- if .Values.ferretdb.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-ferretdb
+spec:
+  serviceName: {{ .Release.Name }}-ferretdb
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-ferretdb
+
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-ferretdb
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: ferretdb
+          image: {{ .Values.ferretdb.image | quote }}
+          imagePullPolicy: IfNotPresent
+
+          command:
+            - /ferretdb
+
+          args:
+            - --handler=sqlite
+            - --sqlite-url
+            - "file:/var/lib/ferretdb/"
+
+          env:
+            - name: FERRETDB_HANDLER
+              value: sqlite
+
+          ports:
+            - name: mongodb
+              containerPort: 27017
+              protocol: TCP
+
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/ferretdb
+
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with .Values.ferretdb.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.ferretdb.persistence.size }}
+{{- end }}

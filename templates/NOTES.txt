@@ -1,0 +1,4 @@
+{{- if and .Values.fastnetmon_web_api.v2 .Values.ferretdb.enabled }}
+WARNING: LiveView is not supported with FerretDB.
+         Use MongoDB for LiveView functionality.
+{{- end }}

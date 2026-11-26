@@ -75,6 +75,13 @@ mongodb:
     storageClass: ""
     size: 10Gi
 
+ferretdb:
+  enabled: false
+  image: ghcr.io/ferretdb/ferretdb:1.24.2
+  persistence:
+    storageClass: ""
+    size: 10Gi
+
 # ClickHouse - metrics storage
 clickhouse:
   enabled: true

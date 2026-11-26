@@ -1,3 +1,20 @@
 {{- if and .Values.trafficdb.enabled (not .Values.clickhouse.enabled) }}
 {{- fail "trafficdb.enabled=true requires clickhouse.enabled=true" }}
 {{- end }}
+
+{{- if and .Values.grafana.enabled (not .Values.clickhouse.enabled) }}
+{{- fail "grafana.enabled=true requires clickhouse.enabled=true" }}
+{{- end }}
+
+
+{{/* Check database configuration */}}
+{{/* here would be docummentdb too later */}}
+{{- $enabledDatabases := add
+    (ternary 1 0 .Values.mongodb.enabled)
+    (ternary 1 0 .Values.ferretdb.enabled)
+-}}
+
+{{- if ne $enabledDatabases 1 }}
+{{- fail "Exactly one database backend must be enabled: mongodb or ferretdb" }}
+{{- end }}
+

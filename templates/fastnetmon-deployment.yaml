@@ -6,6 +6,9 @@
 {{- if .Values.gobgp.enabled }}
 {{- $noProxy = printf "%s,%s-gobgp" $noProxy .Release.Name }}
 {{- end }}
+{{- if .Values.ferretdb.enabled }}
+{{- $noProxy = printf "%s,%s-ferretdb" $noProxy .Release.Name }}
+{{- end }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -38,10 +41,19 @@ spec:
             {{- end }}
 
           env:
-            - name: MONGO_HOST
-              value: {{ .Release.Name }}-mongodb
             - name: MONGO_USERNAME
               value: {{ .Values.mongodb.username | quote }}
+
+            {{- if .Values.mongodb.enabled }}
+            - name: MONGO_HOST
+              value: {{ .Release.Name }}-mongodb
+            {{- end }}
+            {{- if .Values.ferretdb.enabled }}
+            - name: MONGO_HOST
+              value: {{ .Release.Name }}-ferretdb
+            - name: FERRETDB_ENABLED
+              value: "true"
+            {{- end }}
 
             {{- range $key, $value := .Values.fastnetmon.environment }}
             - name: {{ $key }}
@@ -140,12 +152,13 @@ spec:
         - name: fastnetmon-keychain
           projected:
             sources:
+              {{- if .Values.mongodb.enabled }}
               - secret:
                   name: {{ .Values.mongodb.auth.existingSecret | default (printf "%s-mongodb-auth" .Release.Name) | quote }}
                   items:
                     - key: {{ .Values.mongodb.auth.passwordKey }}
                       path: .mongo_fastnetmon_password
-
+              {{- end }}
               {{- if .Values.clickhouse.enabled }}
               - secret:
                   name: {{ .Values.clickhouse.auth.existingSecret | default (printf "%s-clickhouse-auth" .Release.Name) | quote }}
