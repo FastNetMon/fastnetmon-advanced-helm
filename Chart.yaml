@@ -2,6 +2,10 @@ apiVersion: v2
 name: fastnetmon-advanced
 description: Helm chart for FastNetMon Advanced
 type: application
+icon: "https://fastnetmon.com/wp-content/uploads/2018/01/cropped-new_logo_3var-e1515443553507-1-300x146.png"
+home: "https://fastnetmon.com/"
+sources:
+  - https://github.com/FastNetMon/fastnetmon-advanced-helm
 
 version: 0.1.0
 appVersion: "2.0.385"
