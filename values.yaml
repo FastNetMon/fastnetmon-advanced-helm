@@ -40,7 +40,7 @@ fastnetmon:
     noProxy: "localhost,127.0.0.1,.svc,.cluster.local"
 
 gobgp:
-  enabled: true
+  enabled: false
   bgp:
     hostPort: 179
 
@@ -83,6 +83,7 @@ ferretdb:
     size: 10Gi
 
 # ClickHouse - metrics storage
+# https://fastnetmon.com/docs-fnm-advanced/traffic-metrics-in-clickhouse/
 clickhouse:
   enabled: true
 
@@ -109,10 +110,10 @@ clickhouse:
 # Traffic Persistence
 # https://fastnetmon.com/docs-fnm-advanced/fastnetmon-advanced-traffic-persistency/
 trafficdb:
-  enabled: true
+  enabled: false
 
 grafana:
-  enabled: true
+  enabled: false
   image: grafana/grafana:13.0
 
   service:
