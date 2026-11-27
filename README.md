@@ -4,19 +4,29 @@ Deploy FastNetMon Advanced and its supporting services on Kubernetes (including 
 
 > **Chart status:** This chart is intended for operators who can manage Kubernetes networking, persistent storage and Secrets. Review [`values.yaml`](values.yaml) before deployment. Container versions and available options are defined by the chart.
 
-## Release name and namespace
+## Release name, namespace and secrets directory
 
-All commands below use two shell variables:
+Set these shell variables before running the commands below:
 
 ```bash
 export RELEASE=fnm
 export NAMESPACE=fastnetmon
+export SECRETS_DIR="$PWD/secrets"
 ```
 
 - `RELEASE` is the **Helm release name**, not the application or chart name. Kubernetes objects and default Secret names use it as a prefix, e.g. `${RELEASE}-mongodb-auth` and `${RELEASE}-fastnetmon`.
 - `NAMESPACE` is the **Kubernetes namespace** where the release and its Secrets are installed. `fastnetmon` is just an example; it does not need to match the release name.
+- `SECRETS_DIR` is the directory for locally generated passwords. Using an absolute path keeps the Secret creation commands valid even after changing directories.
 
-Run these two `export` commands in the terminal session **before copying any of the commands below**. When using another shell/session, set them again. The examples assume you run Helm from the chart repository root.
+Run these `export` commands in the terminal session **before copying any of the commands below**. When using another shell/session, set them again. A local chart checkout is **not** required when installing from GHCR.
+
+Choose the chart source (the default is the published OCI chart):
+
+```bash
+export CHART=oci://ghcr.io/fastnetmon/charts/fastnetmon-advanced
+```
+
+To install from a local checkout instead, run `cd` into the chart repository and set `export CHART=.`. The OCI address will work once the first public chart release is published.
 
 ## Components
 
@@ -37,7 +47,7 @@ The enabled state of optional components is controlled by `values.yaml`; review 
 
 ## Prerequisites
 
-- Working Kubernetes cluster with `kubectl` and Helm 3 access (tested during development on single-node k3s).
+- Working Kubernetes cluster with `kubectl` and Helm 4 access (tested during development on single-node k3s).
 - A default `StorageClass` or explicit storage classes in `values.yaml`. The example installation uses persistent volumes for databases, Grafana and FastNetMon.
 - Network access to required container image registries; if behind a proxy, configure the proxy Secret as described below.
 - FastNetMon Advanced license and outbound connectivity to the licensing service as required for your installation.
@@ -59,7 +69,7 @@ ferretdb:
 To select FerretDB:
 
 ```bash
-helm upgrade --install "$RELEASE" . -n "$NAMESPACE" --create-namespace \
+helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
   --set mongodb.enabled=false \
   --set ferretdb.enabled=true \
   --set fastnetmon_web_api.v2=false
@@ -71,15 +81,17 @@ FerretDB is a MongoDB-compatible alternative, **not a migration mechanism**. Swi
 
 ### Generate local passwords
 
-The repository includes [`files/init_secrets.sh`](files/init_secrets.sh), which generates passwords under `secrets/`. The `secrets/` directory is **not committed to the repository**: create it before running the script. Review the generator and the generated credentials **before** deploying:
+No chart checkout is required to generate Secrets. From any working directory, download the [password generator](https://github.com/FastNetMon/fastnetmon-advanced-helm/blob/main/files/init_secrets.sh) and run it there:
 
 ```bash
-mkdir -p secrets
-chmod 700 secrets
-sh files/init_secrets.sh
+curl -fsSLo init_secrets.sh \
+  https://raw.githubusercontent.com/FastNetMon/fastnetmon-advanced-helm/main/files/init_secrets.sh
+sh init_secrets.sh "$SECRETS_DIR"
 ```
 
-Other entries such as `secrets/clickhouse` or `secrets/web_api` may be directories or helper output from the generator; they are not automatically Kubernetes Secret keys. Check the actual generated files.
+The script creates `$SECRETS_DIR` and the required password files (mode `600`), including a Web API v2-compatible password. **Keep this directory private.** To store credentials elsewhere, change `SECRETS_DIR` before running the generator; the Kubernetes Secret commands below will use the same path automatically. The generator preserves existing password files on reruns; it must not silently rotate credentials already used by the running databases.
+
+The download URL is available only once the GitHub repository is public. If you are working with a private checkout, copy `files/init_secrets.sh` to your chosen working directory and run `sh init_secrets.sh "$SECRETS_DIR"` there, or invoke it using its absolute path with `"$SECRETS_DIR"` as the argument.
 
 ### Important: Web API v2 password complexity
 
@@ -95,7 +107,7 @@ Do not commit password files. Ensure `.gitignore` includes `/secrets/` and any p
 
 ### Add passwords to Kubernetes Secrets
 
-Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}` and `${NAMESPACE}` variables defined at the top. Secrets are external to Helm and must be present before installing the default stack.
+Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top. Secrets are external to Helm and must be present before installing the default stack.
 
 Create the namespace before creating Secrets:
 
@@ -103,23 +115,23 @@ Create the namespace before creating Secrets:
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-Create the Secrets used by enabled services(depends on what you enable):
+Create the Secrets used by enabled services (depending on which components you enable):
 
 ```bash
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-mongodb-auth" \
-  --from-file=mongo_password=secrets/mongo_password
+  --from-file=mongo_password="$SECRETS_DIR/mongo_password"
 
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-clickhouse-auth" \
-  --from-file=clickhouse_password=secrets/clickhouse_password
+  --from-file=clickhouse_password="$SECRETS_DIR/clickhouse_password"
 
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-clickhouse-grafana-auth" \
-  --from-file=clickhouse_grafana_password=secrets/clickhouse_grafana_password
+  --from-file=clickhouse_grafana_password="$SECRETS_DIR/clickhouse_grafana_password"
 
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-grafana-auth" \
-  --from-file=grafana_admin_password=secrets/grafana_admin_password
+  --from-file=grafana_admin_password="$SECRETS_DIR/grafana_admin_password"
 
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-web-api-auth" \
-  --from-file=web_api_admin_password=secrets/web_api_admin_password
+  --from-file=web_api_admin_password="$SECRETS_DIR/web_api_admin_password"
 ```
 
 | Kubernetes Secret | Required key | Consumer | When needed |
@@ -139,7 +151,7 @@ To update an existing Secret safely, use client-side generation with `apply` rat
 
 ```bash
 kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-web-api-auth" \
-  --from-file=web_api_admin_password=secrets/web_api_admin_password \
+  --from-file=web_api_admin_password="$SECRETS_DIR/web_api_admin_password" \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
@@ -175,7 +187,7 @@ kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-proxy" \
   --from-env-file=proxy.env
 ```
 
-Set the chart's proxy `existingSecret` option (see `fastnetmon.proxy` in `values.yaml`). The FastNetMon Deployment should also use a `NO_PROXY`/`no_proxy` list containing localhost and the in-cluster endpoints, for example `localhost,127.0.0.1,.svc,.cluster.local,<release>-mongodb,<release>-clickhouse,<release>-gobgp` (replace `<release>` with the actual release name). Add the active database service name if using FerretDB. In production, adjust the list to your cluster domain and internal endpoints.
+The proxy Secret name defaults to `${RELEASE}-proxy`. To use an existing Secret with a different name, set `fastnetmon.proxy.existingSecret` in `values.yaml`. The chart automatically constructs `NO_PROXY` and `no_proxy` from `fastnetmon.proxy.noProxy` and the enabled internal services. You do not need to list those service names manually.
 
 ## Configure and install the chart
 
@@ -196,7 +208,7 @@ Edit `values.yaml` (or provide a separate overrides file). Important options inc
 
 Check the actual names and default values in your revision of `values.yaml` before deploying.
 
-Validate both the default and an alternative backend before installation:
+If using a **local chart checkout** (`CHART=.`), validate the default and an alternative backend before installation:
 
 ```bash
 helm lint .
@@ -210,9 +222,9 @@ helm template "$RELEASE" . -n "$NAMESPACE" \
 
 ### FastNetMon version
 
-The FastNetMon version is controlled by appVersion in Chart.yaml. By default, the chart deploys the version specified there.
+The FastNetMon version is controlled by `appVersion` in `Chart.yaml`. The published chart deploys the application version defined by that chart release.
 
-To deploy a different version, update appVersion before installation:
+When installing from a **local checkout**, you can change `appVersion` before installation:
 
 ```bash
 # Chart.yaml
@@ -221,14 +233,14 @@ appVersion: "2.0.385"
 
 This version is shared by all FastNetMon components (FastNetMon Advanced, Web API, TrafficDB, and GoBGP), ensuring they use matching container image tags.
 
-Note that appVersion cannot be overridden with helm --set; it must be changed in Chart.yaml.
+You cannot override `appVersion` with `helm --set`. When installing from OCI, use `helm show chart "$CHART" --version <chart-version>` to inspect the bundled app version; use `--version <chart-version>` when installing a specific published chart release. To change `appVersion` directly, use a local checkout.
 
 ### Install
 
-Install (Secrets should already exist):
+Install the selected chart source (Kubernetes Secrets must already exist):
 
 ```bash
-helm upgrade --install "$RELEASE" . -n "$NAMESPACE" --create-namespace
+helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace --wait --timeout 10m
 kubectl -n "$NAMESPACE" get pods,svc,pvc
 ```
 
@@ -309,8 +321,8 @@ kubectl -n "$NAMESPACE" exec -it deployment/${RELEASE}-fastnetmon -- \
 Upgrade:
 
 ```bash
-helm lint .
-helm upgrade "$RELEASE" . -n "$NAMESPACE"
+helm lint .  # Only when working from a local chart checkout
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE"
 kubectl -n "$NAMESPACE" get pods,pvc
 ```
 
