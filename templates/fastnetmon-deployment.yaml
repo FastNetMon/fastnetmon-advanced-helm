@@ -128,6 +128,13 @@ spec:
             - name: fastnetmon-keychain
               mountPath: /etc/fastnetmon/keychain
               readOnly: true
+
+          readinessProbe:
+            tcpSocket:
+              port: 50052
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
       volumes:
         - name: fastnetmon-lib
           persistentVolumeClaim:
