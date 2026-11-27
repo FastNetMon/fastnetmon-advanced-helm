@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           # version: v4.3.2
           version: latest
@@ -49,13 +49,15 @@ jobs:
         run: helm upgrade --install "$RELEASE" . -n "$NAMESPACE" --create-namespace --wait
 
       - name: Check FastNetMon
-        run: kubectl -n "$NAMESPACE" exec deployment/${RELEASE}-fastnetmon -- fcli show fastnetmon_version
+        run: |
+          kubectl -n "$NAMESPACE" exec deployment/${RELEASE}-fastnetmon -- fcli show fastnetmon_version
+          kubectl -n "$NAMESPACE" logs deployment/${RELEASE}-fastnetmon
 
       - name: Diagnostics
         if: failure()
         run: |
           kubectl -n "$NAMESPACE" get pods,svc,pvc,deployments
           kubectl -n "$NAMESPACE" describe pods
-          kubectl -n "$NAMESPACE" logs deployment/test-fastnetmon --tail=100 || true
-          kubectl -n "$NAMESPACE" logs statefulset/test-mongodb --tail=100 || true
-          kubectl -n "$NAMESPACE" logs statefulset/test-clickhouse --tail=100 || true
+          kubectl -n "$NAMESPACE" logs deployment/${RELEASE}-fastnetmon --tail=100 || true
+          kubectl -n "$NAMESPACE" logs statefulset/${RELEASE}-mongodb --tail=100 || true
+          kubectl -n "$NAMESPACE" logs statefulset/${RELEASE}-clickhouse --tail=100 || true
