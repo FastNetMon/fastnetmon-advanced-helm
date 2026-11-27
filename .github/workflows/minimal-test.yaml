@@ -30,6 +30,9 @@ jobs:
           helm version --short
           helm lint .
 
+      - name: Add namespace
+        run: kubectl create namespace "$NAMESPACE"
+
       - name: Generate and add secrets
         run: |
           mkdir -p secrets
