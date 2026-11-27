@@ -1,0 +1,58 @@
+name: minimal check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke_test:
+    runs-on: ubuntu-26.04
+
+    env:
+      NAMESPACE: fastnetmon
+      RELEASE: test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v4
+        with:
+          # version: v4.3.2
+          version: latest
+      # local clusters for testing Kubernetes
+      - uses: helm/kind-action@1.15.1
+
+      - name: Helm lint
+        run: |
+          helm version --short
+          helm lint .
+
+      - name: Generate and add secrets
+        run: |
+          mkdir -p secrets
+          chmod 700 secrets
+          sh files/init_secrets.sh
+
+          kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-mongodb-auth" --from-file=mongo_password=secrets/mongo_password
+          kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-clickhouse-auth" --from-file=clickhouse_password=secrets/clickhouse_password
+          kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-clickhouse-grafana-auth" --from-file=clickhouse_grafana_password=secrets/clickhouse_grafana_password
+          kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-grafana-auth" --from-file=grafana_admin_password=secrets/grafana_admin_password
+          kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-web-api-auth" --from-file=web_api_admin_password=secrets/web_api_admin_password
+
+      - name: Install
+        run: helm upgrade --install "$RELEASE" . -n "$NAMESPACE" --create-namespace --wait
+
+      - name: Check FastNetMon
+        run: kubectl -n "$NAMESPACE" exec deployment/${RELEASE}-fastnetmon fcli show fastnetmon_version
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods,svc,pvc,deployments
+          kubectl -n "$NAMESPACE" describe pods
+          kubectl -n "$NAMESPACE" logs deployment/test-fastnetmon --tail=100 || true
+          kubectl -n "$NAMESPACE" logs statefulset/test-mongodb --tail=100 || true
+          kubectl -n "$NAMESPACE" logs statefulset/test-clickhouse --tail=100 || true
