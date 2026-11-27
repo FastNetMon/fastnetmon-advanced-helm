@@ -2,10 +2,36 @@ apiVersion: v2
 name: fastnetmon-advanced
 description: Helm chart for FastNetMon Advanced
 type: application
-icon: "https://fastnetmon.com/wp-content/uploads/2018/01/cropped-new_logo_3var-e1515443553507-1-300x146.png"
+icon: "https://fastnetmon.com/wp-content/uploads/2025/10/logo_FastNetMon.png"
 home: "https://fastnetmon.com/"
 sources:
   - https://github.com/FastNetMon/fastnetmon-advanced-helm
 
 version: 0.1.0
 appVersion: "2.0.385"
+
+keywords:
+  - fastnetmon
+  - ddos
+  - ddos-protection
+  - network-monitoring
+  - netflow
+  - sflow
+  - ipfix
+  - bgp
+  - flowspec
+  - kubernetes
+
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/license: Apache-2.0
+
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://fastnetmon.com/docs-fnm-advanced/
+    - name: Support
+      url: https://github.com/FastNetMon/fastnetmon-advanced-helm/issues
+
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial Helm chart release for FastNetMon Advanced
