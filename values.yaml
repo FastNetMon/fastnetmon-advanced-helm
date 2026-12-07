@@ -61,8 +61,10 @@ mongodb:
   enabled: true
 
   image:
-    repository: mongo
-    tag: "8.3"
+    # For official mongo image -
+    #  --set mongodb.image.repository=mongo
+    repository: percona/percona-server-mongodb
+    tag: "9.0"
     pullPolicy: IfNotPresent
 
   username: administrator

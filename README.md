@@ -32,18 +32,19 @@ To install from a local checkout instead, run `cd` into the chart repository and
 
 **Enabled by default:** FastNetMon Advanced, MongoDB, ClickHouse, and FastNetMon Web API v2 (LiveView). With the default `values.yaml`, the initial installation deploys this core stack; no additional `--set` flags are required.
 
-| Component | Default | Purpose / notes |
-| --- | --- | --- |
-| **FastNetMon Advanced** | **Enabled** | Traffic collection, detection and mitigation. FastNetMon-related containers share `Chart.yaml` `appVersion`. |
-| **MongoDB** | **Enabled** | Default persistent configuration and metadata database; required for LiveView. |
-| **ClickHouse** | **Enabled** | Persistent metrics and traffic data. |
-| **FastNetMon Web API / LiveView** | **Enabled** | Web interface in a separate Pod; uses FastNetMon gRPC and shared configuration. |
-| FerretDB | Disabled | Optional MongoDB alternative; **LiveView is not supported** with FerretDB. |
-| TrafficDB | Disabled | Traffic-data service over UDP/8100; enable when needed for its data/graphs. |
-| GoBGP | Disabled | BGP mitigation; internal gRPC TCP/50051, external BGP TCP/179 as configured. |
-| Grafana | Disabled | ClickHouse dashboards with persistent data and optional provisioning. |
+| Component                         | Default     | Purpose / notes                                                                                              |
+| --------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| **FastNetMon Advanced**           | **Enabled** | Traffic collection, detection and mitigation. FastNetMon-related containers share `Chart.yaml` `appVersion`. |
+| **MongoDB**                       | **Enabled** | Default persistent configuration and metadata database; required for LiveView.                               |
+| **ClickHouse**                    | **Enabled** | Persistent metrics and traffic data.                                                                         |
+| **FastNetMon Web API / LiveView** | **Enabled** | Web interface in a separate Pod; uses FastNetMon gRPC and shared configuration.                              |
+| FerretDB                          | Disabled    | Optional MongoDB alternative; **LiveView is not supported** with FerretDB.                                   |
+| TrafficDB                         | Disabled    | Traffic-data service over UDP/8100; enable when needed for its data/graphs.                                  |
+| GoBGP                             | Disabled    | BGP mitigation; internal gRPC TCP/50051, external BGP TCP/179 as configured.                                 |
+| Grafana                           | Disabled    | ClickHouse dashboards with persistent data and optional provisioning.                                        |
 
-The enabled state of optional components is controlled by `values.yaml`; review the file for your chart revision before installing.
+The enabled state of optional components is controlled by `values.yaml`; review the file for your chart revision before installing.  
+Percona Server for MongoDB is used by default. To use the Docker Official MongoDB image instead, override `mongodb.image.repository` and `mongodb.image.tag`.`
 
 ## Prerequisites
 
@@ -134,14 +135,14 @@ kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-web-api-auth" \
   --from-file=web_api_admin_password="$SECRETS_DIR/web_api_admin_password"
 ```
 
-| Kubernetes Secret | Required key | Consumer | When needed |
-| --- | --- | --- | --- |
-| `${RELEASE}-mongodb-auth` | `mongo_password` | MongoDB / FastNetMon | MongoDB backend |
-| `${RELEASE}-clickhouse-auth` | `clickhouse_password` | ClickHouse / FastNetMon / TrafficDB | ClickHouse enabled |
-| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password` | ClickHouse / Grafana | Grafana with ClickHouse datasource |
-| `${RELEASE}-grafana-auth` | `grafana_admin_password` | Grafana | Grafana enabled |
-| `${RELEASE}-web-api-auth` | `web_api_admin_password` | FastNetMon / Web API | Web API enabled |
-| `${RELEASE}-proxy` | `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`, `https_proxy` (as applicable) | FastNetMon | Only when using an outbound proxy |
+| Kubernetes Secret                    | Required key                                                             | Consumer                            | When needed                        |
+| ------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------- | ---------------------------------- |
+| `${RELEASE}-mongodb-auth`            | `mongo_password`                                                         | MongoDB / FastNetMon                | MongoDB backend                    |
+| `${RELEASE}-clickhouse-auth`         | `clickhouse_password`                                                    | ClickHouse / FastNetMon / TrafficDB | ClickHouse enabled                 |
+| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password`                                            | ClickHouse / Grafana                | Grafana with ClickHouse datasource |
+| `${RELEASE}-grafana-auth`            | `grafana_admin_password`                                                 | Grafana                             | Grafana enabled                    |
+| `${RELEASE}-web-api-auth`            | `web_api_admin_password`                                                 | FastNetMon / Web API                | Web API enabled                    |
+| `${RELEASE}-proxy`                   | `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`, `https_proxy` (as applicable) | FastNetMon                          | Only when using an outbound proxy  |
 
 The Secret names in the table are patterns based on `RELEASE`. The chart allows overriding Secret names through `*.auth.existingSecret` and the corresponding key names in `values.yaml`. For example, `clickhouse.auth.existingSecret` is independent of `clickhouse.auth.grafanaExistingSecret`.
 
@@ -248,18 +249,18 @@ kubectl -n "$NAMESPACE" get pods,svc,pvc
 
 ## Network ports and service exposure
 
-| Service | Port/protocol | Exposure |
-| --- | --- | --- |
-| FastNetMon sFlow | UDP/6343 | ClusterIP or configurable NodePort |
-| FastNetMon NetFlow/IPFIX | UDP/2055 | ClusterIP or configurable NodePort |
-| FastNetMon gRPC API | TCP/50052 | Internal Service for Web API |
-| GoBGP gRPC | TCP/50051 | Internal Service for FastNetMon |
-| GoBGP BGP peering | TCP/179 | Node `hostPort` when enabled |
-| MongoDB / FerretDB | TCP/27017 | Internal Service |
-| ClickHouse native client | TCP/9000 | Internal Service |
-| TrafficDB | UDP/8100 | Internal Service |
-| FastNetMon Web API | TCP/10007 | Optional external HTTP Service / NodePort |
-| Grafana | TCP/3000 | Optional NodePort, configurable in `values.yaml` |
+| Service                  | Port/protocol | Exposure                                         |
+| ------------------------ | ------------- | ------------------------------------------------ |
+| FastNetMon sFlow         | UDP/6343      | ClusterIP or configurable NodePort               |
+| FastNetMon NetFlow/IPFIX | UDP/2055      | ClusterIP or configurable NodePort               |
+| FastNetMon gRPC API      | TCP/50052     | Internal Service for Web API                     |
+| GoBGP gRPC               | TCP/50051     | Internal Service for FastNetMon                  |
+| GoBGP BGP peering        | TCP/179       | Node `hostPort` when enabled                     |
+| MongoDB / FerretDB       | TCP/27017     | Internal Service                                 |
+| ClickHouse native client | TCP/9000      | Internal Service                                 |
+| TrafficDB                | UDP/8100      | Internal Service                                 |
+| FastNetMon Web API       | TCP/10007     | Optional external HTTP Service / NodePort        |
+| Grafana                  | TCP/3000      | Optional NodePort, configurable in `values.yaml` |
 
 **Kubernetes Service selectors matter:** the internal FastNetMon gRPC Service (TCP/50052) targets the FastNetMon Pod; the Web API HTTP Service (TCP/10007) targets the separate Web API Pod. Do not combine them into a single Service with one selector.
 
