@@ -23,7 +23,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
 
-      {{- if .Values.mongodb.volumePermissions.enabled }}
+      {{- if (.Values.mongodb.volumePermissions | default dict).enabled }}
       initContainers:
         - name: volume-permissions
           image: {{ .Values.mongodb.volumePermissions.image | quote }}
