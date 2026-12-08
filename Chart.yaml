@@ -34,7 +34,7 @@ annotations:
 
   artifacthub.io/changes: |
     - kind: changed
-      description: "BREAKING CHANGE: Switched the default MongoDB image to Percona Server for MongoDB 8.3. Existing installations require upgrade review
+      description: "BREAKING CHANGE: Switched the default MongoDB image to Percona Server for MongoDB 8.3. Existing installations require upgrade review"
     - kind: added
       description: Added optional MongoDB volume ownership migration for existing PVCs
     - kind: changed

@@ -76,7 +76,7 @@ LiveView / Web API access:
 
 {{- else if eq .Values.fastnetmon_web_api.service.type "ClusterIP" }}
   Start local port forwarding:
-    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }}-fastnetmon-web-api 10007:{{ .Values.fastnetmon_web_api.service.port }}
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }}-fastnetmon-web-api 10007:http
 
   URL: http://localhost:10007/
 {{- end }}
@@ -90,8 +90,9 @@ LiveView / Web API access:
 
 Persistent data and credentials:
 
-  Kubernetes Secrets and persistent volumes are retained after
-  helm uninstall to prevent accidental data loss.
+  Generated Kubernetes Secrets and StatefulSet PVCs are retained after
+  helm uninstall. Helm-managed FastNetMon and Grafana PVCs are deleted;
+  back up their data before uninstalling.
 
   After uninstalling, inspect remaining resources:
 
