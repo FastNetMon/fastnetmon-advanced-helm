@@ -4,19 +4,17 @@ Deploy FastNetMon Advanced and its supporting services on Kubernetes (including 
 
 > **Chart status:** This chart is intended for operators who can manage Kubernetes networking, persistent storage and Secrets. Review [`values.yaml`](values.yaml) before deployment. Container versions and available options are defined by the chart.
 
-## Release name, namespace and secrets directory
+## Release name, namespace
 
 Set these shell variables before running the commands below:
 
 ```bash
 export RELEASE=fnm
 export NAMESPACE=fastnetmon
-export SECRETS_DIR="$PWD/secrets"
 ```
 
 - `RELEASE` is the **Helm release name**, not the application or chart name. Kubernetes objects and default Secret names use it as a prefix, e.g. `${RELEASE}-mongodb-auth` and `${RELEASE}-fastnetmon`.
 - `NAMESPACE` is the **Kubernetes namespace** where the release and its Secrets are installed. `fastnetmon` is just an example; it does not need to match the release name.
-- `SECRETS_DIR` is the directory for locally generated passwords. Using an absolute path keeps the Secret creation commands valid even after changing directories.
 
 Run these `export` commands in the terminal session **before copying any of the commands below**. When using another shell/session, set them again. A local chart checkout is **not** required when installing from GHCR.
 
@@ -26,7 +24,7 @@ Choose the chart source (the default is the published OCI chart):
 export CHART=oci://ghcr.io/fastnetmon/charts/fastnetmon-advanced
 ```
 
-To install from a local checkout instead, run `cd` into the chart repository and set `export CHART=.`. The OCI address will work once the first public chart release is published.
+To install from a local checkout instead, run `cd` into the chart repository and set `export CHART=.`.
 
 ## Components
 
@@ -218,17 +216,19 @@ helm get notes "$RELEASE" -n "$NAMESPACE"
 
 ### Generate local passwords
 
+The chart automatically generates the required credentials by default. Follow this section only if you prefer to create and manage Kubernetes Secrets manually.  
+`SECRETS_DIR` is the directory for locally generated passwords. Using an absolute path keeps the Secret creation commands valid even after changing directories.
 No chart checkout is required to generate Secrets. From any working directory, download the [password generator](https://github.com/FastNetMon/fastnetmon-advanced-helm/blob/main/files/init_secrets.sh) and run it there:
 
 ```bash
+export SECRETS_DIR="$PWD/secrets"
+
 curl -fsSLo init_secrets.sh \
   https://raw.githubusercontent.com/FastNetMon/fastnetmon-advanced-helm/main/files/init_secrets.sh
 sh init_secrets.sh "$SECRETS_DIR"
 ```
 
 The script creates `$SECRETS_DIR` and the required password files (mode `600`), including a Web API v2-compatible password. **Keep this directory private.** To store credentials elsewhere, change `SECRETS_DIR` before running the generator; the Kubernetes Secret commands below will use the same path automatically. The generator preserves existing password files on reruns; it must not silently rotate credentials already used by the running databases.
-
-The download URL is available only once the GitHub repository is public. If you are working with a private checkout, copy `files/init_secrets.sh` to your chosen working directory and run `sh init_secrets.sh "$SECRETS_DIR"` there, or invoke it using its absolute path with `"$SECRETS_DIR"` as the argument.
 
 ### Important: Web API v2 password complexity
 
@@ -244,7 +244,7 @@ Do not commit password files. Ensure `.gitignore` includes `/secrets/` and any p
 
 ### Add passwords to Kubernetes Secrets
 
-Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top.
+Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the previously defined `RELEASE`, `NAMESPACE`, and `SECRETS_DIR` variables.
 
 Create the namespace before creating Secrets:
 
