@@ -15,6 +15,7 @@ jobs:
     env:
       NAMESPACE: fastnetmon
       RELEASE: test
+      NAMESPACE_WS: fastnetmon-without-secrets
     steps:
       - uses: actions/checkout@v7
 
@@ -61,3 +62,20 @@ jobs:
           kubectl -n "$NAMESPACE" logs deployment/${RELEASE}-fastnetmon --tail=100 || true
           kubectl -n "$NAMESPACE" logs statefulset/${RELEASE}-mongodb --tail=100 || true
           kubectl -n "$NAMESPACE" logs statefulset/${RELEASE}-clickhouse --tail=100 || true
+
+      - name: Install wihtout prepearing namespace and secrets
+        run: helm upgrade --install "$RELEASE" . -n "$NAMESPACE_WS" --create-namespace --wait
+
+      - name: Check FastNetMon
+        run: |
+          kubectl -n "$NAMESPACE_WS" exec deployment/${RELEASE}-fastnetmon -- fcli show fastnetmon_version
+          kubectl -n "$NAMESPACE_WS" logs deployment/${RELEASE}-fastnetmon
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE_WS" get pods,svc,pvc,deployments
+          kubectl -n "$NAMESPACE_WS" describe pods
+          kubectl -n "$NAMESPACE_WS" logs deployment/${RELEASE}-fastnetmon --tail=100 || true
+          kubectl -n "$NAMESPACE_WS" logs statefulset/${RELEASE}-mongodb --tail=100 || true
+          kubectl -n "$NAMESPACE_WS" logs statefulset/${RELEASE}-clickhouse --tail=100 || true
