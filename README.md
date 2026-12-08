@@ -165,7 +165,56 @@ helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
 
 FerretDB is a MongoDB-compatible alternative, **not a migration mechanism**. Switching databases does not move data from one backend to another. Old StatefulSet PVCs are normally retained and should not be deleted without a backup. **LiveView currently requires MongoDB**. Because Web API v2 / LiveView is enabled by default, disable it explicitly when selecting FerretDB, as shown above.
 
-## Create Kubernetes Secrets
+## Kubernetes Secrets
+
+The chart automatically generates the credentials required by enabled services when the corresponding Kubernetes Secrets do not already exist. **No manual password generation is required for a default installation.**
+
+Generated credentials are preserved across Helm upgrades. When an optional component is enabled later, its missing credentials are generated automatically.
+
+After installation, Helm displays instructions for retrieving newly generated user-facing credentials, such as the LiveView password.
+
+For production environments, you can provide externally managed Kubernetes Secrets using the existing `*.auth.existingSecret` settings. The chart will use those Secrets without modifying them.
+
+**Important:** Back up generated Secrets securely. Deleting a Secret and allowing Helm to generate a replacement does not update passwords already stored inside an initialized database.
+
+### Viewing generated credentials
+
+Automatically generated credentials are stored in Kubernetes Secrets and can be retrieved at any time, including after a failed installation or subsequent Helm upgrades.
+
+List Secrets in the release namespace:
+
+```bash
+kubectl -n "$NAMESPACE" get secrets
+```
+
+Retrieve a specific password, for example the LiveView / Web API administrator password:
+
+```bash
+kubectl -n "$NAMESPACE" get secret "${RELEASE}-web-api-auth" \
+  -o go-template='{{ index .data "web_api_admin_password" }}' | base64 -d; echo
+```
+
+Other generated Secrets use the same release prefix:
+
+| Secret                               | Password key                  |
+| ------------------------------------ | ----------------------------- |
+| `${RELEASE}-mongodb-auth`            | `mongo_password`              |
+| `${RELEASE}-clickhouse-auth`         | `clickhouse_password`         |
+| `${RELEASE}-web-api-auth`            | `web_api_admin_password`      |
+| `${RELEASE}-grafana-auth`            | `grafana_admin_password`      |
+| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password` |
+
+Only Secrets for enabled components are generated.
+
+You can also view the current Helm installation notes:
+
+```bash
+helm get notes "$RELEASE" -n "$NAMESPACE"
+```
+
+**Important:** Do not delete generated Secrets while retaining their database volumes. Regenerating a password does not update credentials already stored in an initialized database.
+
+## Manual Kubernetes Secrets management (optional)
 
 ### Generate local passwords
 
@@ -195,7 +244,7 @@ Do not commit password files. Ensure `.gitignore` includes `/secrets/` and any p
 
 ### Add passwords to Kubernetes Secrets
 
-Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top. Secrets are external to Helm and must be present before installing the default stack.
+Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top.
 
 Create the namespace before creating Secrets:
 
@@ -325,7 +374,7 @@ You cannot override `appVersion` with `helm --set`. When installing from OCI, us
 
 ### Install
 
-Install the selected chart source (Kubernetes Secrets must already exist):
+Install the selected chart source:
 
 ```bash
 helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace --wait --timeout 10m
@@ -353,11 +402,12 @@ kubectl -n "$NAMESPACE" get pods,svc,pvc
 
 For BGP, decide how external neighbors reach TCP/179 on the Kubernetes node. `hostPort` is appropriate for the original single-node lab, but needs deliberate scheduling and networking for multi-node installations.
 
-##  Verify the installation
+## Verify the installation
 
 ```bash
 kubectl -n "$NAMESPACE" get pods,svc,deployments,pvc
 kubectl -n "$NAMESPACE" exec  deployment/${RELEASE}-fastnetmon -- fcli show fastnetmon_version
+kubectl -n "$NAMESPACE" exec  deployment/${RELEASE}-fastnetmon -- fcli show license
 kubectl -n "$NAMESPACE" logs deployment/${RELEASE}-fastnetmon  --timestamps --tail=100
 ```
 
@@ -414,13 +464,25 @@ helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE"
 kubectl -n "$NAMESPACE" get pods,pvc
 ```
 
-Uninstall:
+### Uninstallation and persistent data
+
+Uninstall the Helm release:
 
 ```bash
 helm uninstall "$RELEASE" -n "$NAMESPACE"
 ```
 
-**Uninstall is not a backup or guaranteed full cleanup.** Some StatefulSet-generated PVCs can remain, while other Helm-managed PVCs may be deleted. Check retention behavior and data backups before uninstalling.
+**Uninstalling the chart does not remove all persistent data.** Generated Kubernetes Secrets are retained using Helm's `keep` resource policy, and StatefulSet PVCs are retained by default to prevent accidental data loss.
+
+Inspect remaining resources:
+
+```bash
+kubectl -n "$NAMESPACE" get pvc,secrets
+```
+
+If you no longer need the installation or its data, manually delete the remaining PVCs and application Secrets. **Deleting PVCs may permanently destroy database contents and other persistent data**, depending on the storage provider's reclaim policy.
+
+If the namespace is dedicated exclusively to this release, deleting the namespace after uninstalling the chart is another way to remove namespaced resources. Do not do this in shared namespaces.
 
 ## References
 

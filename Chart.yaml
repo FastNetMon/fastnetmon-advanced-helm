@@ -39,3 +39,7 @@ annotations:
       description: Added optional MongoDB volume ownership migration for existing PVCs
     - kind: changed
       description: Updated FastNetMon Grafana dashboards
+    - kind: added
+      description: Automatically generate and preserve Kubernetes Secrets for enabled services
+    - kind: added
+      description: Display credential retrieval instructions when new passwords are generated
