@@ -18,6 +18,29 @@ spec:
         app.kubernetes.io/name: mongodb
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      {{- with .Values.mongodb.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- if .Values.mongodb.volumePermissions.enabled }}
+      initContainers:
+        - name: volume-permissions
+          image: {{ .Values.mongodb.volumePermissions.image | quote }}
+          command:
+            - sh
+            - -c
+            - 'chown -R "$1:$2" /data/db'
+            - --
+            - {{ .Values.mongodb.volumePermissions.uid | quote }}
+            - {{ .Values.mongodb.volumePermissions.gid | quote }}
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+      {{- end }}
+
       containers:
         - name: mongodb
           image: "{{ .Values.mongodb.image.repository }}:{{ .Values.mongodb.image.tag }}"

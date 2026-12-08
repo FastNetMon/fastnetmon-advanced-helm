@@ -44,7 +44,6 @@ To install from a local checkout instead, run `cd` into the chart repository and
 | Grafana                           | Disabled    | ClickHouse dashboards with persistent data and optional provisioning.                                        |
 
 The enabled state of optional components is controlled by `values.yaml`; review the file for your chart revision before installing.  
-Percona Server for MongoDB is used by default. To use the Docker Official MongoDB image instead, override `mongodb.image.repository` and `mongodb.image.tag`.`
 
 ## Prerequisites
 
@@ -55,6 +54,94 @@ Percona Server for MongoDB is used by default. To use the Docker Official MongoD
 - Routes/firewall rules that allow collectors to receive traffic. Kubernetes `NodePort` and GoBGP `hostPort` exposure are configurable; verify actual settings in `values.yaml`.
 
 **Storage note:** `ReadWriteOnce` PVCs can be shared by multiple Pods on the *same node*, but this is not a portable multi-node architecture. The shared FastNetMon configuration PVC is mounted by FastNetMon and components that read its generated configuration (such as GoBGP and Web API). For multi-node deployments, use a suitable shared storage design and explicit scheduling constraints. This chart's original deployment target is single-node k3s.
+
+## MongoDB image selection and upgrades
+
+Starting with chart version **0.2.0**, Percona Server for MongoDB 8.3 is used by default instead of the Docker Official MongoDB image.
+
+Both images use MongoDB-compatible interfaces, but they are different distributions with different container users and file ownership requirements.
+
+**Existing installations should not switch MongoDB distributions automatically during a Helm upgrade.** Back up the database and review the selected image before upgrading.
+
+### Keep the Docker Official MongoDB image
+
+For installations originally deployed with the Docker Official MongoDB image, we recommend keeping that image explicitly configured during upgrades:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --set mongodb.image.repository=mongo \
+  --set mongodb.image.tag=8.3 \
+  --set mongodb.podSecurityContext.fsGroup=999
+```
+
+Adjust the image tag to match your currently installed MongoDB version. Do not downgrade the database version.
+
+For persistent configuration, these overrides can also be placed in a custom Helm values file.
+
+### Migrating an existing MongoDB installation to Percona
+
+Changing the container image does not migrate or convert database files. While an in-place transition may work for compatible database versions, it should be treated as a database migration rather than a routine Helm upgrade.
+
+The Docker Official MongoDB image typically stores database files owned by UID `999`, while the Percona image runs MongoDB as UID `1001`.
+
+The chart provides the following settings:
+
+```yaml
+mongodb:
+  podSecurityContext:
+    fsGroup: 1001
+    fsGroupChangePolicy: OnRootMismatch
+
+  volumePermissions:
+    enabled: false
+    image: busybox:1.37
+    uid: 1001
+    gid: 1001
+```
+
+`fsGroup` provides group-based volume access, but does not change file ownership UID. Existing MongoDB data files may still require an ownership change.
+
+For a planned migration:
+
+1. Back up the MongoDB database and verify that the source and target versions are compatible.
+2. Enable `mongodb.volumePermissions.enabled=true` for the migration.
+3. Upgrade the release using the Percona image.
+4. Verify MongoDB readiness, authentication, existing data and FastNetMon connectivity.
+5. Disable `mongodb.volumePermissions.enabled` after successful migration.
+
+Example migration upgrade:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --set mongodb.image.repository=percona/percona-server-mongodb \
+  --set mongodb.image.tag=8.3 \
+  --set mongodb.podSecurityContext.fsGroup=1001 \
+  --set mongodb.volumePermissions.enabled=true
+```
+
+The optional `volume-permissions` init container recursively changes the ownership of `/data/db` to UID/GID `1001:1001`. It runs before MongoDB starts and may take additional time on large databases.
+
+**If the MongoDB StatefulSet is already stuck after an unsuccessful image upgrade**, Kubernetes may not automatically replace the failed Pod when the corrected configuration is applied. After verifying that the updated StatefulSet contains the init container, it may be necessary to delete the failed Pod:
+
+```bash
+kubectl -n "$NAMESPACE" delete pod "${RELEASE}-mongodb-0"
+```
+
+The StatefulSet controller will recreate it using the updated Pod template and the existing PVC. Do not delete the PVC.
+
+See the [Kubernetes StatefulSet forced rollback documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback) for details.
+
+After verifying a successful migration, disable the init container:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --reuse-values \
+  --set mongodb.volumePermissions.enabled=false
+```
+
+The ownership migration option is disabled by default to avoid unnecessary recursive operations on every Pod startup. It is intended for exceptional maintenance and migration scenarios, not normal operation.
+
+Switching repeatedly between MongoDB distributions on the same PVC is not recommended. Use database backups and a controlled migration procedure when changing distributions.
 
 ## Choose a database backend
 
