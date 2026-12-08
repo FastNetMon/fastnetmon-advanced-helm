@@ -64,7 +64,7 @@ jobs:
           kubectl -n "$NAMESPACE" logs statefulset/${RELEASE}-clickhouse --tail=100 || true
 
       - name: Install wihtout prepearing namespace and secrets
-        run: helm upgrade --install "$RELEASE" . -n "$NAMESPACE_WS" --create-namespace --wait
+        run: helm upgrade --install "$RELEASE" . -n "$NAMESPACE_WS" --create-namespace --wait --set fastnetmon.ports.sflow.nodePort=30344 --set fastnetmon_web_api.service.nodePort=30008
 
       - name: Check FastNetMon
         run: |
