@@ -61,9 +61,21 @@ mongodb:
   enabled: true
 
   image:
-    repository: mongo
+    # For official mongo image -
+    #  --set mongodb.image.repository=mongo
+    repository: percona/percona-server-mongodb
     tag: "8.3"
     pullPolicy: IfNotPresent
+
+  podSecurityContext:
+    fsGroup: 1001
+    fsGroupChangePolicy: OnRootMismatch
+
+  volumePermissions:
+    enabled: false
+    image: busybox:1.37
+    uid: 1001
+    gid: 1001
 
   username: administrator
 

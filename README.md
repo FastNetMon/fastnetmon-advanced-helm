@@ -32,18 +32,18 @@ To install from a local checkout instead, run `cd` into the chart repository and
 
 **Enabled by default:** FastNetMon Advanced, MongoDB, ClickHouse, and FastNetMon Web API v2 (LiveView). With the default `values.yaml`, the initial installation deploys this core stack; no additional `--set` flags are required.
 
-| Component | Default | Purpose / notes |
-| --- | --- | --- |
-| **FastNetMon Advanced** | **Enabled** | Traffic collection, detection and mitigation. FastNetMon-related containers share `Chart.yaml` `appVersion`. |
-| **MongoDB** | **Enabled** | Default persistent configuration and metadata database; required for LiveView. |
-| **ClickHouse** | **Enabled** | Persistent metrics and traffic data. |
-| **FastNetMon Web API / LiveView** | **Enabled** | Web interface in a separate Pod; uses FastNetMon gRPC and shared configuration. |
-| FerretDB | Disabled | Optional MongoDB alternative; **LiveView is not supported** with FerretDB. |
-| TrafficDB | Disabled | Traffic-data service over UDP/8100; enable when needed for its data/graphs. |
-| GoBGP | Disabled | BGP mitigation; internal gRPC TCP/50051, external BGP TCP/179 as configured. |
-| Grafana | Disabled | ClickHouse dashboards with persistent data and optional provisioning. |
+| Component                         | Default     | Purpose / notes                                                                                              |
+| --------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| **FastNetMon Advanced**           | **Enabled** | Traffic collection, detection and mitigation. FastNetMon-related containers share `Chart.yaml` `appVersion`. |
+| **MongoDB**                       | **Enabled** | Default persistent configuration and metadata database; required for LiveView.                               |
+| **ClickHouse**                    | **Enabled** | Persistent metrics and traffic data.                                                                         |
+| **FastNetMon Web API / LiveView** | **Enabled** | Web interface in a separate Pod; uses FastNetMon gRPC and shared configuration.                              |
+| FerretDB                          | Disabled    | Optional MongoDB alternative; **LiveView is not supported** with FerretDB.                                   |
+| TrafficDB                         | Disabled    | Traffic-data service over UDP/8100; enable when needed for its data/graphs.                                  |
+| GoBGP                             | Disabled    | BGP mitigation; internal gRPC TCP/50051, external BGP TCP/179 as configured.                                 |
+| Grafana                           | Disabled    | ClickHouse dashboards with persistent data and optional provisioning.                                        |
 
-The enabled state of optional components is controlled by `values.yaml`; review the file for your chart revision before installing.
+The enabled state of optional components is controlled by `values.yaml`; review the file for your chart revision before installing.  
 
 ## Prerequisites
 
@@ -54,6 +54,94 @@ The enabled state of optional components is controlled by `values.yaml`; review 
 - Routes/firewall rules that allow collectors to receive traffic. Kubernetes `NodePort` and GoBGP `hostPort` exposure are configurable; verify actual settings in `values.yaml`.
 
 **Storage note:** `ReadWriteOnce` PVCs can be shared by multiple Pods on the *same node*, but this is not a portable multi-node architecture. The shared FastNetMon configuration PVC is mounted by FastNetMon and components that read its generated configuration (such as GoBGP and Web API). For multi-node deployments, use a suitable shared storage design and explicit scheduling constraints. This chart's original deployment target is single-node k3s.
+
+## MongoDB image selection and upgrades
+
+Starting with chart version **0.2.0**, Percona Server for MongoDB 8.3 is used by default instead of the Docker Official MongoDB image.
+
+Both images use MongoDB-compatible interfaces, but they are different distributions with different container users and file ownership requirements.
+
+**Existing installations should not switch MongoDB distributions automatically during a Helm upgrade.** Back up the database and review the selected image before upgrading.
+
+### Keep the Docker Official MongoDB image
+
+For installations originally deployed with the Docker Official MongoDB image, we recommend keeping that image explicitly configured during upgrades:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --set mongodb.image.repository=mongo \
+  --set mongodb.image.tag=8.3 \
+  --set mongodb.podSecurityContext.fsGroup=999
+```
+
+Adjust the image tag to match your currently installed MongoDB version. Do not downgrade the database version.
+
+For persistent configuration, these overrides can also be placed in a custom Helm values file.
+
+### Migrating an existing MongoDB installation to Percona
+
+Changing the container image does not migrate or convert database files. While an in-place transition may work for compatible database versions, it should be treated as a database migration rather than a routine Helm upgrade.
+
+The Docker Official MongoDB image typically stores database files owned by UID `999`, while the Percona image runs MongoDB as UID `1001`.
+
+The chart provides the following settings:
+
+```yaml
+mongodb:
+  podSecurityContext:
+    fsGroup: 1001
+    fsGroupChangePolicy: OnRootMismatch
+
+  volumePermissions:
+    enabled: false
+    image: busybox:1.37
+    uid: 1001
+    gid: 1001
+```
+
+`fsGroup` provides group-based volume access, but does not change file ownership UID. Existing MongoDB data files may still require an ownership change.
+
+For a planned migration:
+
+1. Back up the MongoDB database and verify that the source and target versions are compatible.
+2. Enable `mongodb.volumePermissions.enabled=true` for the migration.
+3. Upgrade the release using the Percona image.
+4. Verify MongoDB readiness, authentication, existing data and FastNetMon connectivity.
+5. Disable `mongodb.volumePermissions.enabled` after successful migration.
+
+Example migration upgrade:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --set mongodb.image.repository=percona/percona-server-mongodb \
+  --set mongodb.image.tag=8.3 \
+  --set mongodb.podSecurityContext.fsGroup=1001 \
+  --set mongodb.volumePermissions.enabled=true
+```
+
+The optional `volume-permissions` init container recursively changes the ownership of `/data/db` to UID/GID `1001:1001`. It runs before MongoDB starts and may take additional time on large databases.
+
+**If the MongoDB StatefulSet is already stuck after an unsuccessful image upgrade**, Kubernetes may not automatically replace the failed Pod when the corrected configuration is applied. After verifying that the updated StatefulSet contains the init container, it may be necessary to delete the failed Pod:
+
+```bash
+kubectl -n "$NAMESPACE" delete pod "${RELEASE}-mongodb-0"
+```
+
+The StatefulSet controller will recreate it using the updated Pod template and the existing PVC. Do not delete the PVC.
+
+See the [Kubernetes StatefulSet forced rollback documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback) for details.
+
+After verifying a successful migration, disable the init container:
+
+```bash
+helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE" \
+  --reuse-values \
+  --set mongodb.volumePermissions.enabled=false
+```
+
+The ownership migration option is disabled by default to avoid unnecessary recursive operations on every Pod startup. It is intended for exceptional maintenance and migration scenarios, not normal operation.
+
+Switching repeatedly between MongoDB distributions on the same PVC is not recommended. Use database backups and a controlled migration procedure when changing distributions.
 
 ## Choose a database backend
 
@@ -77,7 +165,56 @@ helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
 
 FerretDB is a MongoDB-compatible alternative, **not a migration mechanism**. Switching databases does not move data from one backend to another. Old StatefulSet PVCs are normally retained and should not be deleted without a backup. **LiveView currently requires MongoDB**. Because Web API v2 / LiveView is enabled by default, disable it explicitly when selecting FerretDB, as shown above.
 
-## Create Kubernetes Secrets
+## Kubernetes Secrets
+
+The chart automatically generates the credentials required by enabled services when the corresponding Kubernetes Secrets do not already exist. **No manual password generation is required for a default installation.**
+
+Generated credentials are preserved across Helm upgrades. When an optional component is enabled later, its missing credentials are generated automatically.
+
+After installation, Helm displays instructions for retrieving newly generated user-facing credentials, such as the LiveView password.
+
+For production environments, you can provide externally managed Kubernetes Secrets using the existing `*.auth.existingSecret` settings. The chart will use those Secrets without modifying them.
+
+**Important:** Back up generated Secrets securely. Deleting a Secret and allowing Helm to generate a replacement does not update passwords already stored inside an initialized database.
+
+### Viewing generated credentials
+
+Automatically generated credentials are stored in Kubernetes Secrets and can be retrieved at any time, including after a failed installation or subsequent Helm upgrades.
+
+List Secrets in the release namespace:
+
+```bash
+kubectl -n "$NAMESPACE" get secrets
+```
+
+Retrieve a specific password, for example the LiveView / Web API administrator password:
+
+```bash
+kubectl -n "$NAMESPACE" get secret "${RELEASE}-web-api-auth" \
+  -o go-template='{{ index .data "web_api_admin_password" }}' | base64 -d; echo
+```
+
+Other generated Secrets use the same release prefix:
+
+| Secret                               | Password key                  |
+| ------------------------------------ | ----------------------------- |
+| `${RELEASE}-mongodb-auth`            | `mongo_password`              |
+| `${RELEASE}-clickhouse-auth`         | `clickhouse_password`         |
+| `${RELEASE}-web-api-auth`            | `web_api_admin_password`      |
+| `${RELEASE}-grafana-auth`            | `grafana_admin_password`      |
+| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password` |
+
+Only Secrets for enabled components are generated.
+
+You can also view the current Helm installation notes:
+
+```bash
+helm get notes "$RELEASE" -n "$NAMESPACE"
+```
+
+**Important:** Do not delete generated Secrets while retaining their database volumes. Regenerating a password does not update credentials already stored in an initialized database.
+
+## Manual Kubernetes Secrets management (optional)
 
 ### Generate local passwords
 
@@ -107,7 +244,7 @@ Do not commit password files. Ensure `.gitignore` includes `/secrets/` and any p
 
 ### Add passwords to Kubernetes Secrets
 
-Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top. Secrets are external to Helm and must be present before installing the default stack.
+Helm consumes **existing** Kubernetes Secrets; creating local password files does not automatically create resources in the cluster. The commands below use the `${RELEASE}`, `${NAMESPACE}` and `${SECRETS_DIR}` variables defined at the top.
 
 Create the namespace before creating Secrets:
 
@@ -134,14 +271,14 @@ kubectl -n "$NAMESPACE" create secret generic "${RELEASE}-web-api-auth" \
   --from-file=web_api_admin_password="$SECRETS_DIR/web_api_admin_password"
 ```
 
-| Kubernetes Secret | Required key | Consumer | When needed |
-| --- | --- | --- | --- |
-| `${RELEASE}-mongodb-auth` | `mongo_password` | MongoDB / FastNetMon | MongoDB backend |
-| `${RELEASE}-clickhouse-auth` | `clickhouse_password` | ClickHouse / FastNetMon / TrafficDB | ClickHouse enabled |
-| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password` | ClickHouse / Grafana | Grafana with ClickHouse datasource |
-| `${RELEASE}-grafana-auth` | `grafana_admin_password` | Grafana | Grafana enabled |
-| `${RELEASE}-web-api-auth` | `web_api_admin_password` | FastNetMon / Web API | Web API enabled |
-| `${RELEASE}-proxy` | `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`, `https_proxy` (as applicable) | FastNetMon | Only when using an outbound proxy |
+| Kubernetes Secret                    | Required key                                                             | Consumer                            | When needed                        |
+| ------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------- | ---------------------------------- |
+| `${RELEASE}-mongodb-auth`            | `mongo_password`                                                         | MongoDB / FastNetMon                | MongoDB backend                    |
+| `${RELEASE}-clickhouse-auth`         | `clickhouse_password`                                                    | ClickHouse / FastNetMon / TrafficDB | ClickHouse enabled                 |
+| `${RELEASE}-clickhouse-grafana-auth` | `clickhouse_grafana_password`                                            | ClickHouse / Grafana                | Grafana with ClickHouse datasource |
+| `${RELEASE}-grafana-auth`            | `grafana_admin_password`                                                 | Grafana                             | Grafana enabled                    |
+| `${RELEASE}-web-api-auth`            | `web_api_admin_password`                                                 | FastNetMon / Web API                | Web API enabled                    |
+| `${RELEASE}-proxy`                   | `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`, `https_proxy` (as applicable) | FastNetMon                          | Only when using an outbound proxy  |
 
 The Secret names in the table are patterns based on `RELEASE`. The chart allows overriding Secret names through `*.auth.existingSecret` and the corresponding key names in `values.yaml`. For example, `clickhouse.auth.existingSecret` is independent of `clickhouse.auth.grafanaExistingSecret`.
 
@@ -237,7 +374,7 @@ You cannot override `appVersion` with `helm --set`. When installing from OCI, us
 
 ### Install
 
-Install the selected chart source (Kubernetes Secrets must already exist):
+Install the selected chart source:
 
 ```bash
 helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace --wait --timeout 10m
@@ -248,28 +385,29 @@ kubectl -n "$NAMESPACE" get pods,svc,pvc
 
 ## Network ports and service exposure
 
-| Service | Port/protocol | Exposure |
-| --- | --- | --- |
-| FastNetMon sFlow | UDP/6343 | ClusterIP or configurable NodePort |
-| FastNetMon NetFlow/IPFIX | UDP/2055 | ClusterIP or configurable NodePort |
-| FastNetMon gRPC API | TCP/50052 | Internal Service for Web API |
-| GoBGP gRPC | TCP/50051 | Internal Service for FastNetMon |
-| GoBGP BGP peering | TCP/179 | Node `hostPort` when enabled |
-| MongoDB / FerretDB | TCP/27017 | Internal Service |
-| ClickHouse native client | TCP/9000 | Internal Service |
-| TrafficDB | UDP/8100 | Internal Service |
-| FastNetMon Web API | TCP/10007 | Optional external HTTP Service / NodePort |
-| Grafana | TCP/3000 | Optional NodePort, configurable in `values.yaml` |
+| Service                  | Port/protocol | Exposure                                         |
+| ------------------------ | ------------- | ------------------------------------------------ |
+| FastNetMon sFlow         | UDP/6343      | ClusterIP or configurable NodePort               |
+| FastNetMon NetFlow/IPFIX | UDP/2055      | ClusterIP or configurable NodePort               |
+| FastNetMon gRPC API      | TCP/50052     | Internal Service for Web API                     |
+| GoBGP gRPC               | TCP/50051     | Internal Service for FastNetMon                  |
+| GoBGP BGP peering        | TCP/179       | Node `hostPort` when enabled                     |
+| MongoDB / FerretDB       | TCP/27017     | Internal Service                                 |
+| ClickHouse native client | TCP/9000      | Internal Service                                 |
+| TrafficDB                | UDP/8100      | Internal Service                                 |
+| FastNetMon Web API       | TCP/10007     | Optional external HTTP Service / NodePort        |
+| Grafana                  | TCP/3000      | Optional NodePort, configurable in `values.yaml` |
 
 **Kubernetes Service selectors matter:** the internal FastNetMon gRPC Service (TCP/50052) targets the FastNetMon Pod; the Web API HTTP Service (TCP/10007) targets the separate Web API Pod. Do not combine them into a single Service with one selector.
 
 For BGP, decide how external neighbors reach TCP/179 on the Kubernetes node. `hostPort` is appropriate for the original single-node lab, but needs deliberate scheduling and networking for multi-node installations.
 
-##  Verify the installation
+## Verify the installation
 
 ```bash
 kubectl -n "$NAMESPACE" get pods,svc,deployments,pvc
 kubectl -n "$NAMESPACE" exec  deployment/${RELEASE}-fastnetmon -- fcli show fastnetmon_version
+kubectl -n "$NAMESPACE" exec  deployment/${RELEASE}-fastnetmon -- fcli show license
 kubectl -n "$NAMESPACE" logs deployment/${RELEASE}-fastnetmon  --timestamps --tail=100
 ```
 
@@ -326,13 +464,25 @@ helm upgrade "$RELEASE" "$CHART" -n "$NAMESPACE"
 kubectl -n "$NAMESPACE" get pods,pvc
 ```
 
-Uninstall:
+### Uninstallation and persistent data
+
+Uninstall the Helm release:
 
 ```bash
 helm uninstall "$RELEASE" -n "$NAMESPACE"
 ```
 
-**Uninstall is not a backup or guaranteed full cleanup.** Some StatefulSet-generated PVCs can remain, while other Helm-managed PVCs may be deleted. Check retention behavior and data backups before uninstalling.
+**Uninstalling the chart does not remove all persistent data.** Generated Kubernetes Secrets are retained using Helm's `keep` resource policy, and StatefulSet PVCs are retained by default to prevent accidental data loss.
+
+Inspect remaining resources:
+
+```bash
+kubectl -n "$NAMESPACE" get pvc,secrets
+```
+
+If you no longer need the installation or its data, manually delete the remaining PVCs and application Secrets. **Deleting PVCs may permanently destroy database contents and other persistent data**, depending on the storage provider's reclaim policy.
+
+If the namespace is dedicated exclusively to this release, deleting the namespace after uninstalling the chart is another way to remove namespaced resources. Do not do this in shared namespaces.
 
 ## References
 

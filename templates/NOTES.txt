@@ -2,3 +2,103 @@
 WARNING: LiveView is not supported with FerretDB.
          Use MongoDB for LiveView functionality.
 {{- end }}
+
+{{- $secrets := list
+  (dict
+    "enabled" .Values.mongodb.enabled
+    "external" .Values.mongodb.auth.existingSecret
+    "name" (printf "%s-mongodb-auth" .Release.Name)
+    "key" .Values.mongodb.auth.passwordKey
+    "label" "MongoDB"
+    "username" .Values.mongodb.username
+  )
+  (dict
+    "enabled" .Values.clickhouse.enabled
+    "external" .Values.clickhouse.auth.existingSecret
+    "name" (printf "%s-clickhouse-auth" .Release.Name)
+    "key" .Values.clickhouse.auth.passwordKey
+    "label" "ClickHouse"
+    "username" .Values.clickhouse.username
+  )
+  (dict
+    "enabled" .Values.fastnetmon_web_api.enabled
+    "external" .Values.fastnetmon_web_api.auth.existingSecret
+    "name" (printf "%s-web-api-auth" .Release.Name)
+    "key" .Values.fastnetmon_web_api.auth.passwordKey
+    "label" "LiveView / Web API"
+    "username" .Values.fastnetmon_web_api.username
+  )
+  (dict
+    "enabled" .Values.grafana.enabled
+    "external" .Values.grafana.auth.existingSecret
+    "name" (printf "%s-grafana-auth" .Release.Name)
+    "key" .Values.grafana.auth.passwordKey
+    "label" "Grafana"
+    "username" "admin"
+  )
+  (dict
+    "enabled" (and .Values.grafana.enabled .Values.clickhouse.enabled)
+    "external" .Values.clickhouse.auth.grafanaExistingSecret
+    "name" (printf "%s-clickhouse-grafana-auth" .Release.Name)
+    "key" .Values.clickhouse.auth.grafanaPasswordKey
+    "label" "ClickHouse Grafana user"
+    "username" ""
+  )
+-}}
+
+{{- range $s := $secrets }}
+  {{- if and $s.enabled (not $s.external) }}
+    {{- $existing := lookup "v1" "Secret" $.Release.Namespace $s.name }}
+    {{- if not $existing }}
+
+{{ $s.label }} credentials have been generated.
+Kubernetes Secret: {{ $s.name }}
+{{- if $s.username }}
+Username: {{ $s.username }}
+Retrieve the password:
+
+  kubectl -n {{ $.Release.Namespace }} get secret {{ $s.name }} -o go-template='{{ printf "{{ index .data %q }}" $s.key }}' | base64 -d; echo
+{{- end }}
+
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- if and .Release.IsInstall .Values.fastnetmon_web_api.enabled }}
+
+LiveView / Web API access:
+
+{{- if eq .Values.fastnetmon_web_api.service.type "NodePort" }}
+  URL: http://<NODE_IP>:{{ .Values.fastnetmon_web_api.service.nodePort }}/
+
+  Find Kubernetes node addresses:
+    kubectl get nodes -o wide
+
+{{- else if eq .Values.fastnetmon_web_api.service.type "ClusterIP" }}
+  Start local port forwarding:
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }}-fastnetmon-web-api 10007:http
+
+  URL: http://localhost:10007/
+{{- end }}
+
+  A valid FastNetMon Advanced license is required to access LiveView.
+  See: https://fastnetmon.com/docs-fnm-advanced/
+
+{{- end }}
+
+{{- if .Release.IsInstall }}
+
+Persistent data and credentials:
+
+  Generated Kubernetes Secrets and StatefulSet PVCs are retained after
+  helm uninstall. Helm-managed FastNetMon and Grafana PVCs are deleted;
+  back up their data before uninstalling.
+
+  After uninstalling, inspect remaining resources:
+
+    kubectl -n {{ .Release.Namespace }} get pvc,secrets
+
+  To permanently remove them, delete the resources manually
+  after confirming that the data is no longer needed.
+
+{{- end }}
